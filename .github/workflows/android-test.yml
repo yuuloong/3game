@@ -56,6 +56,8 @@ jobs:
           import android.webkit.WebResourceRequest;
           import android.webkit.WebSettings;
           import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.content.DialogInterface;
           import android.graphics.Color;
           import android.view.View;
 
@@ -94,13 +96,13 @@ jobs:
                   game.loadUrl("file:///android_asset/index.html");
               }
               public final class AppBridge {
-                  @JavascriptInterface public void exitApp() { runOnUiThread(() -> finish()); }
+                  @JavascriptInterface public void exitApp() { runOnUiThread(new Runnable(){public void run(){finish();}}); }
               }
               @Override public void onBackPressed() {
                   if(game==null) { super.onBackPressed(); return; }
-                  game.evaluateJavascript("(function(){var o=document.getElementById('overlay');if(o&&!o.hidden){if(typeof closeModal==='function')closeModal();return 'modal'}if(document.body.dataset.screen==='game'){document.getElementById('homeGame').click();return 'game'}if(document.body.dataset.screen==='result'){if(typeof returnLobby==='function')returnLobby();return 'result'}if(typeof askExit==='function'){askExit();return 'exit'}return 'native'})()", value -> {
-                      if("\"native\"".equals(value)) new AlertDialog.Builder(this).setMessage("退出游戏？").setPositiveButton("退出",(d,w)->finish()).setNegativeButton("取消",null).show();
-                  });
+                  game.evaluateJavascript("(function(){var o=document.getElementById('overlay');if(o&&!o.hidden){if(typeof closeModal==='function')closeModal();return 'modal'}if(document.body.dataset.screen==='game'){document.getElementById('homeGame').click();return 'game'}if(document.body.dataset.screen==='result'){if(typeof returnLobby==='function')returnLobby();return 'result'}if(typeof askExit==='function'){askExit();return 'exit'}return 'native'})()", new ValueCallback<String>() { public void onReceiveValue(String value) {
+                      if("\"native\"".equals(value)) new AlertDialog.Builder(MainActivity.this).setMessage("退出游戏？").setPositiveButton("退出",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){finish();}}).setNegativeButton("取消",null).show();
+                  }});
               }
               @Override protected void onPause(){if(game!=null)game.onPause();super.onPause();}
               @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
@@ -128,7 +130,7 @@ jobs:
           keytool -genkeypair -noprompt -keystore build/test-key.jks -storepass android -keypass android -alias testkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=OnePlusOne Test"
           "$BT/apksigner" sign --ks build/test-key.jks --ks-pass pass:android --key-pass pass:android --out build/oneplusone-v3.11.11-test.apk build/aligned.apk
           "$BT/apksigner" verify --verbose build/oneplusone-v3.11.11-test.apk
-          "$BT/aapt" dump badging build/oneplusone-v3.11.11-test.apk | head -20
+          "$BT/aapt" dump badging build/oneplusone-v3.11.11-test.apk
           unzip -t build/oneplusone-v3.11.11-test.apk
           sha256sum build/oneplusone-v3.11.11-test.apk
       - name: Upload APK artifact
