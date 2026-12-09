@@ -22,10 +22,30 @@ jobs:
           s=Path('index.html').read_text(encoding='utf-8')
           assert '3.11.11' in s
           s=re.sub(r'<link\b[^>]*href=["\']https://fonts\.(?:googleapis|gstatic)\.com[^"\']*["\'][^>]*>', '', s, flags=re.I)
+          compatibility=r'''
+          /* Android WebView compatibility, APK only. Keep effects local and readable. */
+          body.frenzy-live .fever-glow,body.frenzy-live .fever-burst{display:none!important}
+          .frenzy-screen{isolation:auto;overflow:hidden;pointer-events:none;background:transparent!important}
+          .frenzy-screen .fever-edge,.frenzy-screen .fever-edge-danger{background:none!important;box-shadow:inset 0 0 0 4px #e7b46188,inset 0 0 18px #d5a1ed66;border-width:2px}
+          .frenzy-screen .fever-edge-danger{box-shadow:inset 0 0 0 4px #f3906488,inset 0 0 16px #ffc16b66}
+          .fever-tint{background:linear-gradient(145deg,#ffe6b844,#d9bcf544)!important}
+          .fever-fx:not([hidden]){background:none!important;animation:none!important}
+          .fever-fx i{filter:none!important;text-shadow:0 1px 2px #b075a5}
+          body.frenzy-live .celebrate-layer .celebrate-title,body.frenzy-live .celebrate-layer[data-band] .celebrate-title,body.frenzy-live .celebrate-layer[data-lang][data-band] .celebrate-title{background:none!important;-webkit-text-fill-color:currentColor!important;color:var(--cheerInk,#9854a6)!important;-webkit-text-stroke:0!important;filter:none!important;text-shadow:0 2px 0 #fff7df,0 4px 0 var(--cheer,#d4a3ed),0 5px 3px #81548b55!important;isolation:auto}
+          body.frenzy-live .celebrate-layer .celebrate-title:before{display:none!important}
+          body.frenzy-live .celebrate-layer .celebrate-flash{background:none!important;box-shadow:none!important}
+          body.frenzy-live .cheer-rays,body.frenzy-live .blast-cheer-rays{mask-image:none!important;-webkit-mask-image:none!important;background:none!important;border:2px dashed var(--cheer,#efc771);box-shadow:none!important;opacity:.48}
+          body.frenzy-live .cheer-halo,body.frenzy-live .cheer-orbit,body.frenzy-live .celebrate-spark,body.frenzy-live .fever-combo,body.frenzy-live .blast-svg *,body.frenzy-live .lock-links,body.frenzy-live .crystal-shard,body.frenzy-live .power-source{filter:none!important}
+          body.frenzy-live .tile[data-power="rainbow"] .power-motion{mask-image:none!important;-webkit-mask-image:none!important;background:linear-gradient(45deg,#ffc8e422,#e4c2ff55,#bdfff333)!important}
+          body.frenzy-live .fever-combo{text-shadow:0 2px 0 #8655a1,0 0 4px #ffdb8a!important}
+          '''
+          assert s.count('</style>')==1
+          s=s.replace('</style>',compatibility+'</style>')
+          assert 'Android WebView compatibility, APK only' in s
           Path('build/assets/index.html').write_text(s,encoding='utf-8')
           PY
           cat > build/AndroidManifest.xml <<'XML'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuuloong.oneplusone" android:versionCode="31111" android:versionName="3.11.11-test">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuuloong.oneplusone" android:versionCode="31112" android:versionName="3.11.11-android.2">
             <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
             <uses-permission android:name="android.permission.VIBRATE" />
             <application android:label="一加一" android:icon="@drawable/game_icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
@@ -40,10 +60,17 @@ jobs:
           XML
           cat > build/res/drawable/game_icon.xml <<'XML'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:fillColor="#F2DDF7" android:pathData="M0,0h108v108h-108z"/>
-            <path android:fillColor="#B99BDD" android:pathData="M11,25Q11,16 20,16L44,16Q53,16 53,25L53,83Q53,92 44,92L20,92Q11,92 11,83z"/>
-            <path android:fillColor="#E79BBB" android:pathData="M55,25Q55,16 64,16L88,16Q97,16 97,25L97,83Q97,92 88,92L64,92Q55,92 55,83z"/>
-            <path android:fillColor="#FFFFFF" android:pathData="M21,40L31,31L36,31L36,72L29,72L29,41L21,47zM65,40L75,31L80,31L80,72L73,72L73,41L65,47zM49,48h10v-10h5v10h10v5h-10v10h-5v-10h-10z"/>
+            <path android:fillColor="#8D68C4" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#AE8BE3" android:pathData="M0,0h108v48Q76,83 0,64z"/>
+            <path android:fillColor="#C6A5F0" android:pathData="M0,0h108v17Q72,41 0,26z"/>
+            <path android:fillColor="#64449C" android:pathData="M22,29Q22,18 34,18h40Q86,18 86,30v51Q86,92 74,92h-40Q22,92 22,81z"/>
+            <path android:fillColor="#F28DC0" android:pathData="M20,27Q20,16 32,16h44Q88,16 88,28v48Q88,88 76,88h-44Q20,88 20,76z"/>
+            <path android:fillColor="#D15E9E" android:pathData="M20,66Q54,86 88,65v11Q88,88 76,88h-44Q20,88 20,76z"/>
+            <path android:fillColor="#FFB5D5" android:pathData="M26,30Q26,22 34,22h40Q82,22 82,30v17Q54,56 26,47z"/>
+            <path android:fillColor="#FFF0F7" android:pathData="M33,25h17q5,0 5,4q0,4 -5,4h-17q-4,0 -4,-4q0,-4 4,-4z"/>
+            <path android:fillColor="#FFFAE8" android:pathData="M30,46l9,-7h6v30h-7v-21l-8,6zM49,50h6v-7h6v7h7v6h-7v7h-6v-7h-6zM69,46l9,-7h6v30h-7v-21l-8,6z"/>
+            <path android:fillColor="#FFEAA7" android:pathData="M87,7l3,9l9,3l-9,3l-3,9l-3,-9l-9,-3l9,-3zM13,77l2,6l6,2l-6,2l-2,6l-2,-6l-6,-2l6,-2z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M91,34a2,2 0,1 0,0 4a2,2 0,1 0,0 -4z"/>
           </vector>
           XML
           cat > build/src/com/yuuloong/oneplusone/MainActivity.java <<'JAVA'
@@ -128,15 +155,15 @@ jobs:
           (cd build/dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           keytool -genkeypair -noprompt -keystore build/test-key.jks -storepass android -keypass android -alias testkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=OnePlusOne Test"
-          "$BT/apksigner" sign --ks build/test-key.jks --ks-pass pass:android --key-pass pass:android --out build/oneplusone-v3.11.11-test.apk build/aligned.apk
-          "$BT/apksigner" verify --verbose build/oneplusone-v3.11.11-test.apk
-          "$BT/aapt" dump badging build/oneplusone-v3.11.11-test.apk
-          unzip -t build/oneplusone-v3.11.11-test.apk
-          sha256sum build/oneplusone-v3.11.11-test.apk
+          "$BT/apksigner" sign --ks build/test-key.jks --ks-pass pass:android --key-pass pass:android --out build/oneplusone-v3.11.11-android2.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose build/oneplusone-v3.11.11-android2.apk
+          "$BT/aapt" dump badging build/oneplusone-v3.11.11-android2.apk
+          unzip -t build/oneplusone-v3.11.11-android2.apk
+          sha256sum build/oneplusone-v3.11.11-android2.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oneplusone-v3.11.11-test
-          path: build/oneplusone-v3.11.11-test.apk
+          name: oneplusone-v3.11.11-android2
+          path: build/oneplusone-v3.11.11-android2.apk
           if-no-files-found: error
           retention-days: 14
