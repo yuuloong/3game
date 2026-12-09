@@ -585,6 +585,14 @@ body.frenzy-live .blast-svg .beam118,body.frenzy-live .blast-svg .ray118{filter:
 .board .tile.press119{transform:scale3d(1.035,.88,1);transition:transform 75ms ease-out;z-index:2}
 .board .tile.preview119{outline:2px solid #ffe789;outline-offset:-3px}
 .board .tile.press119.preview119{outline-color:#fff3c2}
+.board .tile.press119[data-power="h"]:after,.board .tile.press119[data-power="v"]:after{opacity:1;box-shadow:inset 0 0 4px #fff}
+.board .tile.press119[data-power="bomb"]:after,.board .tile.press119[data-power="super"]:after,.board .tile.press119[data-power="cross"]:after{opacity:1;box-shadow:inset 0 0 7px #fff3c2}
+.board .tile.press119[data-power="rainbow"]:after{opacity:1;box-shadow:inset 0 0 3px #fff}
+body[data-screen="game"] .tile[data-tier="2"][data-power=""]:not(.empty):after{box-shadow:inset 0 0 0 1px #fff3}
+body[data-screen="game"] .tile[data-tier="3"][data-power=""]:not(.empty):after{box-shadow:inset 0 0 0 1.5px #ffe9a5aa}
+.birth-gather-core.birth119{animation-timing-function:cubic-bezier(.16,.72,.32,1.12)}
+#homeGame[data-queued119="1"]:after{content:"";width:5px;height:5px;border-radius:50%;background:#bd8b34;position:absolute;right:3px;top:3px}
+#homeGame{position:relative}
 .board .tile[data-dormant119="1"] .power-mark{box-shadow:0 0 0 1px #fff7d9,0 0 5px var(--power);opacity:.76}
 .board .tile[data-dormant119="1"] .power-motion,.board[data-power-phase="fill"] .tile:not([data-activation="1"]) .power-motion{animation-play-state:paused!important}
 .board .tile[data-dormant119="1"] .power-mark:before{content:"";position:absolute;top:1px;right:1px;width:4px;height:4px;border-radius:50%;background:#fff2a7}
@@ -691,7 +699,7 @@ function runRating(score,combo,max){const adjusted=score*(1+Math.min(.06,Math.ma
 function formatRunTime(ms){const seconds=Math.floor(ms/1000),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds/60)%60,tail=String(seconds%60).padStart(2,'0');return hours?hours+':'+String(minutes).padStart(2,'0')+':'+tail:minutes+':'+tail}
 let autoHintEnabled=old?.autoHintEnabled!==false,autoHintTimer=null,autoHintIndex=-1,autoHintChecked=false,autoHintGeneration=0;
 const AUTO_HINT_MS=1000;
-function autoHintReady(){return autoHintEnabled&&screen==='game'&&!busy&&!state.ended&&state.steps>0&&!F.locked(state.frenzy)&&$('overlay').hidden&&!document.hidden}
+function autoHintReady(){return autoHintEnabled&&screen==='game'&&!press119&&!busy&&!state.ended&&state.steps>0&&!F.locked(state.frenzy)&&$('overlay').hidden&&!document.hidden}
 function resetAutoHint(){autoHintGeneration++;if(autoHintTimer!==null)clearTimeout(autoHintTimer);autoHintTimer=null;if(autoHintIndex>=0)delete board.children[autoHintIndex].dataset.autoHint;autoHintIndex=-1;autoHintChecked=false}
 function syncAutoHint(){if(!autoHintReady()){if(autoHintTimer!==null||autoHintIndex>=0||autoHintChecked)resetAutoHint();return}if(autoHintChecked||autoHintTimer!==null)return;const gen=autoHintGeneration;autoHintTimer=setTimeout(()=>{if(gen!==autoHintGeneration)return;autoHintTimer=null;if(!autoHintReady())return;autoHintChecked=true;const hint=E.hint(state.b);if(hint){autoHintIndex=hint.i;board.children[hint.i].dataset.autoHint='1'}},AUTO_HINT_MS)}
 function hintActivity(){resetAutoHint();syncAutoHint()}
@@ -932,9 +940,9 @@ function powerLockPlan(job,group,anchor){
 function clearPowerLock(){const layer=$('lockFX');if(layer){layer.replaceChildren();delete layer.dataset.charging}for(const tile of board.children){tile.classList.remove('power-locked','power-source','power-charged');tile.style.removeProperty('--lock-color');tile.style.removeProperty('--lock-delay')}}
 function powerChime(tones){if(muted)return;try{if(!soundContext())return;const now=audio.currentTime;for(const t of tones){const o=audio.createOscillator(),g=audio.createGain(),at=now+t.at;o.type=t.type||'sine';o.frequency.setValueAtTime(t.a,at);o.frequency.exponentialRampToValueAtTime(t.b,at+t.d*.8);g.gain.setValueAtTime(.001,at);g.gain.exponentialRampToValueAtTime(t.g,at+.008);g.gain.exponentialRampToValueAtTime(.001,at+t.d);o.connect(g);g.connect(audioMix());trackAudio(o,g);o.start(at);o.stop(at+t.d+.006)}}catch(e){soundError(e)}}
 function fractureTone(){powerChime([{a:2093,b:1568,at:0,d:.055,g:.022,type:'triangle'},{a:3136,b:2349,at:.012,d:.045,g:.012,type:'sine'}])}
-function mergeImpact(round,celebrating,postTop,hasBlast){if(!celebrating&&!postTop)tone('merge',round);else if(!hasBlast)fractureTone()}
+function mergeImpact(round,celebrating,postTop,hasBlast){if(!celebrating&&!postTop){tone('merge',round);if(!hasBlast)powerChime([{a:1480,b:1110,at:.015,d:.065,g:.012,type:'sine'}])}else if(!hasBlast)fractureTone()}
 function lockTone(phase,scale=1){const tones=phase==='activate'?[{a:440,b:880,at:0,d:.065,g:.04}]:[{a:880,b:1320,at:0,d:.065,g:.028},{a:1320,b:1976,at:.035,d:.07,g:.031},{a:196,b:392,at:0,d:.105,g:.024}];powerChime(tones.map(t=>({...t,at:t.at*scale,d:t.d*scale})))}
-function blastImpactTone(type,hitCount,sourceCount){const heavy=type==='super'||sourceCount>1;powerChime([{a:heavy?125:180,b:heavy?47:65,d:.25,g:heavy?.085:.062,at:0},{a:330,b:95,d:.16,g:.042,type:'triangle',at:0},...[1568,2093,2637,3136].slice(0,hitCount>=8?4:3).map((hz,i)=>({a:hz,b:hz*.72,d:.095,g:.023,type:'triangle',at:i*.019}))]);if(type==='rainbow')powerTone('rainbow',true)}
+function blastImpactTone(type,hitCount,sourceCount){const heavy=type==='super'||sourceCount>1;if(type==='h'||type==='v')powerChime([{a:type==='h'?840:690,b:1320,at:0,d:.11,g:.018,type:'sine'}]);else if(type==='cross')powerChime([{a:700,b:1060,at:0,d:.1,g:.017},{a:1060,b:700,at:.018,d:.1,g:.014}]);powerChime([{a:heavy?125:180,b:heavy?47:65,d:.25,g:heavy?.085:.062,at:0},{a:330,b:95,d:.16,g:.042,type:'triangle',at:0},...[1568,2093,2637,3136].slice(0,hitCount>=8?4:3).map((hz,i)=>({a:hz,b:hz*.72,d:.095,g:.023,type:'triangle',at:i*.019}))]);if(type==='rainbow')powerTone('rainbow',true)}
 function powerLockGraphic(layer,e,scale){
  if(reduced)return;const a=cellPoint(e.i),p=P.defs[e.type],st={'--x':a.x+'%','--y':a.y+'%','--p':p.color,'--lock-time':Math.round(POWER_LOCK_MS*scale)+'ms'};
  if(e.type==='h'||e.type==='v'||e.type==='cross'){const axes=e.type==='cross'?['h','v']:[e.type];for(const axis of axes){fxNode(layer,'lock-scan '+axis,st);if(e.wide)for(const d of [-20,20]){let x=axis==='v'?a.x+d:a.x,y=axis==='h'?a.y+d:a.y;if(x>=0&&x<=100&&y>=0&&y<=100)fxNode(layer,'lock-scan '+axis,{...st,'--x':x+'%','--y':y+'%'})}}}
