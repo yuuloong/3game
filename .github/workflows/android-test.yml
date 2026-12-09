@@ -11,6 +11,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Install offline voice and artwork tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng fonts-noto-cjk python3-pil
       - name: Prepare offline WebView application
         shell: bash
         run: |
@@ -42,10 +46,123 @@ jobs:
           assert s.count('</style>')==1
           s=s.replace('</style>',compatibility+'</style>')
           assert 'Android WebView compatibility, APK only' in s
+          import json, subprocess, glob, wave
+          from PIL import Image, ImageDraw, ImageFont
+          from pathlib import Path
+          asset=Path('build/assets')
+          (asset/'voice').mkdir(exist_ok=True)
+          (asset/'cheer').mkdir(exist_ok=True)
+          praise=json.loads(re.search(r'const PRAISE=(\[[^\n]+\]);',s).group(1))
+          blast=json.loads(re.search(r'const BLAST_PRAISE=(\[[^\n]+\]);',s).group(1).replace("'",'"'))
+          finals=[("NICE WORK!","干得不错！"),("WELL DONE!","干得漂亮！"),("WHAT A COMBO!","太精彩了！"),("YOU ROCK!","你太强了！"),("ABSOLUTELY EPIC!","太传奇了！"),("YOU'RE A LEGEND!","你就是传奇！")]
+          entries={}
+          art={}
+          def voice(text,lang):
+              if text in entries: return
+              name='voice/v%02d.wav'%len(entries)
+              speed=170 if lang=='en' else 150
+              subprocess.run(['espeak-ng','-v','en-us' if lang=='en' else 'cmn','-s',str(speed),'-p','58','-a','105','-w',str(asset/name),text],check=True)
+              with wave.open(str(asset/name)) as f:
+                  assert f.getnframes()>1000 and f.getframerate()>8000
+              entries[text]=name
+          fontpath=glob.glob('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')[0]
+          def image(text,ink,color,lang):
+              name='cheer/c%02d.png'%len(art)
+              im=Image.new('RGBA',(700,150),(0,0,0,0))
+              d=ImageDraw.Draw(im)
+              fs=91
+              font=ImageFont.truetype(fontpath,fs,index=2)
+              while d.textbbox((0,0),text,font=font,stroke_width=4)[2]>670 and fs>30:
+                  fs-=3; font=ImageFont.truetype(fontpath,fs,index=2)
+              bb=d.textbbox((0,0),text,font=font,stroke_width=4)
+              x=(700-bb[2]+bb[0])/2-bb[0]; y=(150-bb[3]+bb[1])/2-bb[1]-3
+              d.text((x,y+7),text,font=font,fill=ink,stroke_width=5,stroke_fill=ink)
+              d.text((x,y),text,font=font,fill=color,stroke_width=4,stroke_fill='#fff8e8')
+              d.text((x,y),text,font=font,fill=color,stroke_width=1,stroke_fill=ink)
+              im.save(asset/name,optimize=True)
+              art[text]=name
+          for p in praise[1:]:
+              for lang in ('en','cn'):
+                  voice(p[lang],'en' if lang=='en' else 'zh')
+                  image(p[lang],p['ink'],p['color'],lang)
+          for b in blast[1:]:
+              voice(b[1],'en'); voice(b[2],'zh')
+          for en,zh in finals:
+              voice(en,'en');voice(zh,'zh')
+              image(en,'#8751b1','#ffe0a1','en');image(zh,'#8751b1','#ffe0a1','zh')
+          for en,zh in [('Ready!','准备好了！'),('Amazing comeback!','太厉害了！成功逆转！'),('Fever time!','狂热开启！'),('One','一'),('Two','二'),('Three','三')]:
+              voice(en,'en');voice(zh,'zh')
+          assert len(entries)==80 and len(art)==52,(len(entries),len(art))
+          print('Offline voices:',len(entries),'cached cheer PNG:',len(art))
+          def replace(a,b):
+              global s
+              assert s.count(a)==1,a[:100]
+              s=s.replace(a,b,1)
+          compat=r'''
+          #androidCheer3{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:visible}
+          #androidCheer3[hidden]{display:none}
+          #androidCheer3 .ac3-card{position:absolute;top:9%;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:0;transform-origin:50% 35%;text-align:center;pointer-events:none}
+          #androidCheer3[data-final="1"] .ac3-card{top:27%}
+          #androidCheer3 .ac3-count{font-size:clamp(16px,5vw,26px);font-weight:900;color:#8d55ae;text-shadow:0 1px #fff,0 2px #fff}
+          #androidCheer3 .ac3-art{width:min(96%,350px);height:auto;aspect-ratio:700/150;object-fit:contain;display:block}
+          #androidCheer3 .ac3-art[hidden],#androidCheer3 .ac3-word[hidden]{display:none}
+          #androidCheer3 .ac3-word{max-width:97%;font-size:clamp(24px,8vw,42px);font-weight:950;color:#a260b8;text-shadow:0 2px #fff3c0,0 3px #744794;line-height:1.1}
+          #androidCheer3 .ac3-detail{font-size:clamp(11px,3.5vw,17px);font-weight:800;color:#885592;background:#fff6e8;border-radius:12px;padding:2px 8px}
+          #androidCheer3 .ac3-sparks{font-size:16px;letter-spacing:10px;color:#e5b35b;line-height:1;text-shadow:0 1px #fff}
+          body.frenzy-live .frenzy-screen{display:none!important}
+          body.frenzy-live .frenzy-aura{opacity:1!important;box-shadow:0 0 0 3px #efbe77,inset 0 0 0 2px #ffe2ad!important;border-color:#e7b7e6!important}
+          body.frenzy-live .fever-tint{opacity:.2!important;transition:none!important}
+          body.frenzy-live .ambient117{animation-play-state:paused!important}
+          body.frenzy-live #festivalFX{display:none!important}
+          body.frenzy-live .power-motion{animation-play-state:paused!important}
+          '''
+          replace('</style>',compat+'</style>')
+          # Fixed host is inserted before the old celebration layer, not inside its mutable children.
+          replace('<div id="celebrate" class="celebrate-layer" hidden aria-hidden="true">','<div id="androidCheer3" hidden aria-hidden="true"><div class="ac3-card"><span class="ac3-count"></span><img class="ac3-art" alt="" hidden><span class="ac3-word"></span><span class="ac3-detail"></span><span class="ac3-sparks">✦ ✧ ✦</span></div></div><div id="celebrate" class="celebrate-layer" hidden aria-hidden="true">')
+          js=r'''
+          const androidVoiceMap3=VOICE_MAP,androidArtMap3=ART_MAP;
+          let androidSpeechId3=0,androidCheerAnimation3=null,androidCheerTimer3=0,androidCheerEpoch3=0,androidHotJob3=null,androidFrames3=[],androidFrameLast3=0,androidFrameId3=0;
+          function androidLog3(msg){try{OnePlusOneNative.log(String(msg).slice(0,240))}catch{}}
+          function androidVoiceDone3(id,error){const u=speechActive;if(!u||u.androidId!==id)return;clearTimeout(voiceWatch);speechActive=null;if(!error){voiceUnlocked=true;voiceInfo('本地配音播放完成');if(u.options.move===voiceMove&&u.options.tier)voiceLastFinished=u.options.tier}else{voiceInfo('本地配音播放异常：'+error);androidLog3('voice '+error)}drainVoice(30);flushSettlement()}
+          window.androidVoiceDone3=androidVoiceDone3;
+          function androidSpeak3(label,options={}){if(muted||!voiceEnabled||voiceVolume===0){voiceInfo('语音已关闭');return false}const path=androidVoiceMap3[label];if(!path){voiceInfo('未找到本地配音');androidLog3('missing voice '+label);return false}if(options.test)stopVoice(!!options.preserveSettlement);else if(speechActive||voiceDrainTimer)return enqueueVoice(label,options);const id=++androidSpeechId3;const u={androidId:id,options};speechActive=u;voiceAttempted=true;try{OnePlusOneNative.playVoice(path,voiceVolume/100,id);voiceUnlocked=true;options.onStart?.();voiceInfo('正在播放离线庆祝语音');voiceWatch=setTimeout(()=>{if(speechActive===u){try{OnePlusOneNative.stopVoice()}catch{}androidVoiceDone3(id,'timeout')}},6500);return true}catch(e){speechActive=null;voiceAttempted=false;voiceInfo('本地音频调用失败');return false}}
+          function androidClearCheer3(){androidCheerEpoch3++;clearTimeout(androidCheerTimer3);androidCheerAnimation3?.cancel();androidCheerAnimation3=null;const el=$('androidCheer3');if(el)el.hidden=true}
+          function androidCheer3(tier,combo,size,points,withVoice,finalLabel='',postTop=0,plain=false){const el=$('androidCheer3'),card=el.firstElementChild,img=el.querySelector('.ac3-art'),word=el.querySelector('.ac3-word'),count=el.querySelector('.ac3-count'),detail=el.querySelector('.ac3-detail'),spark=el.querySelector('.ac3-sparks'),epoch=++androidCheerEpoch3;clearTimeout(androidCheerTimer3);androidCheerAnimation3?.cancel();androidCheerAnimation3=null;const label=finalLabel||(postTop||plain?comboLabel(combo):praiseWord(tier));const src=androidArtMap3[label];el.dataset.final=finalLabel?'1':'0';count.textContent=finalLabel?(cheerLang==='en'?fmt(combo)+' COMBO':'总连锁 × '+fmt(combo)):(postTop||plain?'':comboLabel(combo));word.textContent=label;word.hidden=false;img.hidden=true;img.onload=()=>{if(epoch===androidCheerEpoch3){img.hidden=false;word.hidden=true}};img.onerror=()=>{if(epoch===androidCheerEpoch3){img.hidden=true;word.hidden=false}};if(src){if(img.getAttribute('src')!==src)img.setAttribute('src',src);if(img.complete&&img.naturalWidth){img.hidden=false;word.hidden=true}}detail.textContent=plain?'':finalLabel?'+'+scoreFmt(points)+' 分':size+' 块 · +'+scoreFmt(points)+' 分';detail.hidden=plain;spark.style.visibility=plain?'hidden':'visible';el.hidden=false;if(!reduced&&card.animate)androidCheerAnimation3=card.animate([{transform:'scale(.88)',opacity:.55},{transform:'scale(1.06)',opacity:1,offset:.52},{transform:'scale(1)',opacity:1}],{duration:260,easing:'ease-out'});androidLog3('cheer '+combo+' '+tier);if(!plain){praiseSound(tier,postTop);if(withVoice)cheerVoice(tier,combo)}const duration=finalLabel?1750:Math.max(650,chainCheerTime(combo));androidCheerTimer3=setTimeout(()=>{if(epoch===androidCheerEpoch3)androidClearCheer3()},duration)}
+          function androidFrameWatch3(){if(androidFrameId3)return;androidFrames3=[];androidFrameLast3=0;const tick=t=>{if(!busy||!frenzyMove){androidFrameId3=0;androidFrameLast3=0;return}if(androidFrameLast3){androidFrames3.push(t-androidFrameLast3);if(androidFrames3.length>=30){let max=Math.max(...androidFrames3),slow=androidFrames3.filter(d=>d>32).length;androidLog3('frenzy frames max='+Math.round(max)+' slow='+slow+'/30');androidFrames3=[]}}androidFrameLast3=t;androidFrameId3=requestAnimationFrame(tick)};androidFrameId3=requestAnimationFrame(tick)}
+          '''.replace('VOICE_MAP',json.dumps(entries,ensure_ascii=False)).replace('ART_MAP',json.dumps(art,ensure_ascii=False))
+          replace('function speakPraise(label,options={}){','function speakPraise(label,options={}){return androidSpeak3(label,options);')
+          replace('function stopVoice(preserveSettlement=false){','function stopVoice(preserveSettlement=false){try{OnePlusOneNative.stopVoice()}catch{}')
+          replace('function praise(tier,combo,size,points,withVoice,major=true,finalLabel=\'\',postTop=0){if(!tier)return;','function praise(tier,combo,size,points,withVoice,major=true,finalLabel=\'\',postTop=0){if(!tier)return;if(frenzyMove||finalLabel){androidCheer3(tier,combo,size,points,withVoice,finalLabel,postTop);return}')
+          replace('function updateFeverCombo(count){if(count<1)return;','function updateFeverCombo(count){if(count<1)return;if(frenzyMove){androidCheer3(1,count,0,0,false,"",0,true);return}')
+          replace('function hideHotRoundCheer(){','function hideHotRoundCheer(){androidClearCheer3();')
+          replace('function clearPraise(){','function clearPraise(){androidClearCheer3();')
+          replace('function scheduleHotRound(job,deadline){const move=voiceMove;return new Promise(resolve=>{const fire=()=>{if(screen===\'game\'&&busy&&frenzyMove&&move===voiceMove)presentHotRound(job);resolve()};const left=Math.max(0,deadline-Date.now());if(left>0)setTimeout(fire,left);else fire()})}','function scheduleHotRound(job,deadline){const move=voiceMove;let done=false,timer=0;const fire=()=>{if(done)return;done=true;clearTimeout(timer);if(screen==="game"&&busy&&frenzyMove&&move===voiceMove)presentHotRound(job)};const left=Math.max(0,deadline-Date.now());if(left>0)timer=setTimeout(fire,left);else fire();return {fire}}')
+          replace('if(hotCheerDone)await hotCheerDone;','if(hotCheerDone)hotCheerDone.fire();')
+          replace('function showSettlement(tier,combo,size,points,label){if(!label)return;praise(tier,combo,size,points,false,false,label);say(label+\' · \'+combo+\' 连锁 · +\'+scoreFmt(points)+\' 分\',true);if(tier>=4){startFever(tier);feverTimer=setTimeout(clearFever,1850)}}','function showSettlement(tier,combo,size,points,label){if(!label)return;praise(tier,combo,size,points,false,false,label);say(label+" · "+combo+" 连锁 · +"+scoreFmt(points)+" 分",true)}')
+          # Avoid running the high frequency bonus element WAAPI and full screen pulses in APK.
+          replace('if(!reduced&&e.animate){bonusAnimation?.cancel();bonusAnimation=e.animate','if(false&&!reduced&&e.animate){bonusAnimation?.cancel();bonusAnimation=e.animate')
+          replace('if(combo>=8&&!hotLite()&&!reduced){','if(false&&combo>=8&&!hotLite()&&!reduced){')
+          replace('if(event===\'start\'&&!reduced){const b=','if(false&&event===\'start\'&&!reduced){const b=')
+          replace('const hotAtStart=frenzyMove;startFxWatch();','const hotAtStart=frenzyMove;startFxWatch();if(frenzyMove)androidFrameWatch3();')
+          replace('let old=null;try{old=JSON.parse(localStorage.getItem(KEY)||\'null\')}catch{}','let old=null;try{old=JSON.parse(localStorage.getItem(KEY)||"null")}catch{}if(!E.valid(old)){try{const recovery=JSON.parse(OnePlusOneNative.getCheckpoint()||"null");if(E.valid(recovery))old=recovery}catch{}}')
+          replace('saveOK=true;return true}catch{saveOK=false;return false}}','try{OnePlusOneNative.checkpoint(localStorage.getItem(KEY))}catch{}saveOK=true;return true}catch{saveOK=false;return false}}')
+          # Definitions and map initialize before final game startup; at this point all dependencies are defined.
+          replace('document.addEventListener(\'keydown\',e=>{if(e.key===\'Escape\'',js+'\n'+'document.addEventListener(\'keydown\',e=>{if(e.key===\'Escape\'')
+          # Warm image cache without heavy synchronous decode; audio files are native local assets.
+          replace("setScreen('lobby');render();animateScore(state.score,0);save();setInterval", "setScreen('lobby');render();animateScore(state.score,0);save();(function(){const files=Object.values(androidArtMap3);let i=0;const next=()=>{if(i>=files.length)return;const img=new Image();img.onload=img.onerror=()=>setTimeout(next,35);img.src=files[i++]};setTimeout(next,300)})();setInterval")
+          assert 'await hotCheerDone' not in s and 'return androidSpeak3(label,options);' in s
+          print('Android-only JS hooks ready')
           Path('build/assets/index.html').write_text(s,encoding='utf-8')
+          print('Offline APK payload:',len(s),'HTML characters')
           PY
+          node - <<'NODE'
+          const fs=require('fs'),s=fs.readFileSync('build/assets/index.html','utf8');
+          for(const m of s.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new Function(m[1]);
+          if(fs.readdirSync('build/assets/voice').length!==80||fs.readdirSync('build/assets/cheer').length!==52)throw Error('asset count');
+          console.log('APK JS syntax and all asset counts verified');
+          NODE
           cat > build/AndroidManifest.xml <<'XML'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuuloong.oneplusone" android:versionCode="31112" android:versionName="3.11.11-android.2">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuuloong.oneplusone" android:versionCode="31113" android:versionName="3.11.11-android.3">
             <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
             <uses-permission android:name="android.permission.VIBRATE" />
             <application android:label="一加一" android:icon="@drawable/game_icon" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
@@ -84,17 +201,28 @@ jobs:
           import android.webkit.WebSettings;
           import android.webkit.JavascriptInterface;
           import android.webkit.ValueCallback;
+          import android.webkit.RenderProcessGoneDetail;
+          import android.media.MediaPlayer;
+          import android.content.res.AssetFileDescriptor;
+          import android.util.Log;
+          import android.widget.Toast;
           import android.content.DialogInterface;
           import android.graphics.Color;
           import android.view.View;
 
           public class MainActivity extends Activity {
               private WebView game;
+              private MediaPlayer voice;
+              private int voiceId=-1,rendererFailures=0;
+              private String lastCheckpoint="";
               @Override public void onCreate(Bundle state) {
                   super.onCreate(state);
                   getWindow().setStatusBarColor(Color.rgb(255,243,233));
                   getWindow().setNavigationBarColor(Color.rgb(255,243,233));
                   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                  setupGame();
+              }
+              private void setupGame(){
                   game=new WebView(this);
                   game.setBackgroundColor(Color.rgb(255,243,233));
                   WebSettings settings=game.getSettings();
@@ -114,6 +242,15 @@ jobs:
                       @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                           return !url.equals("file:///android_asset/index.html");
                       }
+                      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                          Log.e("OnePlusOne","WebView renderer gone crash="+detail.didCrash());
+                          stopNativeVoice(false);
+                          if(v==game){setContentView(new android.widget.FrameLayout(MainActivity.this));game=null;}
+                          v.destroy();
+                          if(++rendererFailures<=2){setupGame();Toast.makeText(MainActivity.this,"渲染异常，已恢复至最近安全存档",Toast.LENGTH_LONG).show();}
+                          else new AlertDialog.Builder(MainActivity.this).setMessage("渲染进程反复异常，进度已保留，请重新打开游戏。").setPositiveButton("退出",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){finish();}}).setCancelable(false).show();
+                          return true;
+                      }
                       @Override public void onPageFinished(WebView v,String url) {
                           if(url.equals("file:///android_asset/index.html"))
                               v.evaluateJavascript("document.addEventListener('click',function(e){if(e.target.closest('#exitYes'))setTimeout(function(){if(document.body.dataset.screen==='exit')OnePlusOneNative.exitApp()},250)},true)",null);
@@ -122,7 +259,36 @@ jobs:
                   setContentView(game);
                   game.loadUrl("file:///android_asset/index.html");
               }
+              private void stopNativeVoice(boolean report){
+                  int id=voiceId;voiceId=-1;
+                  MediaPlayer p=voice;voice=null;
+                  if(p!=null){try{p.release();}catch(Exception ignored){}}
+                  if(report&&id>=0)voiceDone(id,"paused");
+              }
+              private void voiceDone(int id,String error){
+                  if(game!=null)game.evaluateJavascript("if(window.androidVoiceDone3)window.androidVoiceDone3("+id+","+org.json.JSONObject.quote(error)+")",null);
+              }
+              private void playNativeVoice(final String path,final float volume,final int id){
+                  stopNativeVoice(false);
+                  if(!path.matches("voice/v[0-9]{2}\\.wav")){voiceDone(id,"invalid asset");return;}
+                  try{
+                      final MediaPlayer player=new MediaPlayer();voice=player;voiceId=id;
+                      try(AssetFileDescriptor fd=getAssets().openFd(path)){player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());}
+                      player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                      player.setVolume(volume,volume);
+                      player.setOnPreparedListener(new MediaPlayer.OnPreparedListener(){public void onPrepared(MediaPlayer p){if(voice==p&&voiceId==id){try{p.start();}catch(Exception ex){stopNativeVoice(false);voiceDone(id,"start error");}}}});
+                      player.setOnCompletionListener(new MediaPlayer.OnCompletionListener(){public void onCompletion(MediaPlayer p){if(voice==p){stopNativeVoice(false);voiceDone(id,"");}}});
+                      player.setOnErrorListener(new MediaPlayer.OnErrorListener(){public boolean onError(MediaPlayer p,int what,int extra){if(voice==p){stopNativeVoice(false);voiceDone(id,"media "+what);}return true;}});
+                      player.prepareAsync();
+                  }catch(Exception e){stopNativeVoice(false);Log.e("OnePlusOne","voice error",e);voiceDone(id,"asset error");}
+              }
               public final class AppBridge {
+                  @JavascriptInterface public void playVoice(final String path,final float volume,final int id){runOnUiThread(new Runnable(){public void run(){playNativeVoice(path,Math.max(0,Math.min(1,volume)),id);}});}
+                  @JavascriptInterface public void stopVoice(){runOnUiThread(new Runnable(){public void run(){stopNativeVoice(false);}});}
+                  @JavascriptInterface public void checkpoint(String json){if(json==null||json.length()>120000||json.equals(lastCheckpoint))return;try{new org.json.JSONObject(json);lastCheckpoint=json;getSharedPreferences("oneplusone_checkpoint",MODE_PRIVATE).edit().putString("state",json).apply();}catch(Exception ignored){}}
+                  @JavascriptInterface public String getCheckpoint(){return getSharedPreferences("oneplusone_checkpoint",MODE_PRIVATE).getString("state","");}
+                  @JavascriptInterface public void log(String msg){Log.i("OnePlusOne",msg);}
+
                   @JavascriptInterface public void exitApp() { runOnUiThread(new Runnable(){public void run(){finish();}}); }
               }
               @Override public void onBackPressed() {
@@ -131,9 +297,9 @@ jobs:
                       if("\"native\"".equals(value)) new AlertDialog.Builder(MainActivity.this).setMessage("退出游戏？").setPositiveButton("退出",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){finish();}}).setNegativeButton("取消",null).show();
                   }});
               }
-              @Override protected void onPause(){if(game!=null)game.onPause();super.onPause();}
+              @Override protected void onPause(){stopNativeVoice(true);if(game!=null)game.onPause();super.onPause();}
               @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
-              @Override protected void onDestroy(){if(game!=null){game.removeJavascriptInterface("OnePlusOneNative");game.destroy();game=null;}super.onDestroy();}
+              @Override protected void onDestroy(){stopNativeVoice(false);if(game!=null){game.removeJavascriptInterface("OnePlusOneNative");game.destroy();game=null;}super.onDestroy();}
           }
           JAVA
       - name: Compile and sign test APK
@@ -148,22 +314,22 @@ jobs:
           test -x "$BT/aapt2"
           ANDROID_JAR="$SDK/platforms/android-35/android.jar"
           "$BT/aapt2" compile --dir build/res -o build/resources.zip
-          "$BT/aapt2" link -I "$ANDROID_JAR" --manifest build/AndroidManifest.xml -A build/assets -o build/unsigned.apk build/resources.zip
+          "$BT/aapt2" link -I "$ANDROID_JAR" --manifest build/AndroidManifest.xml -0 wav -A build/assets -o build/unsigned.apk build/resources.zip
           javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d build/classes build/src/com/yuuloong/oneplusone/MainActivity.java
           jar cf build/classes.jar -C build/classes .
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output build/dex build/classes.jar
           (cd build/dex && zip -q ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           keytool -genkeypair -noprompt -keystore build/test-key.jks -storepass android -keypass android -alias testkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=OnePlusOne Test"
-          "$BT/apksigner" sign --ks build/test-key.jks --ks-pass pass:android --key-pass pass:android --out build/oneplusone-v3.11.11-android2.apk build/aligned.apk
-          "$BT/apksigner" verify --verbose build/oneplusone-v3.11.11-android2.apk
-          "$BT/aapt" dump badging build/oneplusone-v3.11.11-android2.apk
-          unzip -t build/oneplusone-v3.11.11-android2.apk
-          sha256sum build/oneplusone-v3.11.11-android2.apk
+          "$BT/apksigner" sign --ks build/test-key.jks --ks-pass pass:android --key-pass pass:android --out build/oneplusone-v3.11.11-android3.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose build/oneplusone-v3.11.11-android3.apk
+          "$BT/aapt" dump badging build/oneplusone-v3.11.11-android3.apk
+          unzip -t build/oneplusone-v3.11.11-android3.apk
+          sha256sum build/oneplusone-v3.11.11-android3.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oneplusone-v3.11.11-android2
-          path: build/oneplusone-v3.11.11-android2.apk
+          name: oneplusone-v3.11.11-android3
+          path: build/oneplusone-v3.11.11-android3.apk
           if-no-files-found: error
           retention-days: 14
